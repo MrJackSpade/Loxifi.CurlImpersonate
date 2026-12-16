@@ -401,9 +401,11 @@ namespace Loxifi.CurlImpersonate
                 throw new ArgumentNullException(nameof(requestUri));
             }
 
+            // AbsoluteUri, not ToString(): ToString() unescapes, so "q=barn%20owl" would reach curl as
+            // "q=barn owl", which it rejects as malformed, and an escaped "%26" would become a real "&".
             if (requestUri.IsAbsoluteUri)
             {
-                return requestUri.ToString();
+                return requestUri.AbsoluteUri;
             }
 
             if (BaseAddress == null)
@@ -411,7 +413,7 @@ namespace Loxifi.CurlImpersonate
                 throw new InvalidOperationException("BaseAddress must be set to use relative URIs");
             }
 
-            return new Uri(BaseAddress, requestUri).ToString();
+            return new Uri(BaseAddress, requestUri).AbsoluteUri;
         }
 
         private void ExtractCookiesFromAllResponses(string rawHeaders, Uri requestUri)

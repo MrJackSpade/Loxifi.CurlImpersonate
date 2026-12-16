@@ -45,6 +45,19 @@ namespace Loxifi.CurlImpersonate.Tests
         }
 
         [Fact]
+        public async Task PercentEscapes_InTheUrl_ReachTheServerAsSent()
+        {
+            using LoopbackServer server = new();
+            using CurlClient client = new(BrowserProfile.Chrome136);
+
+            HttpResponseMessage response = await client.GetAsync(server.Url + "search?q=barn%20owl&x=a%26b");
+            await server.NextRequest;
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal("/search?q=barn%20owl&x=a%26b", server.RawUrl);
+        }
+
+        [Fact]
         public async Task ChromeProfile_ProducesChromeFingerprint()
         {
             using CurlClient client = new(BrowserProfile.Chrome146);
@@ -83,6 +96,9 @@ namespace Loxifi.CurlImpersonate.Tests
 
             public Task<WebHeaderCollection> NextRequest { get; }
 
+            /// <summary>The path and query of the request served, exactly as sent; null until it is.</summary>
+            public string? RawUrl { get; private set; }
+
             public void Dispose()
             {
                 _listener.Close();
@@ -91,6 +107,7 @@ namespace Loxifi.CurlImpersonate.Tests
             private async Task<WebHeaderCollection> ServeOneAsync()
             {
                 HttpListenerContext context = await _listener.GetContextAsync();
+                RawUrl = context.Request.RawUrl;
                 WebHeaderCollection headers = new();
                 headers.Add(context.Request.Headers);
                 context.Response.StatusCode = 200;
