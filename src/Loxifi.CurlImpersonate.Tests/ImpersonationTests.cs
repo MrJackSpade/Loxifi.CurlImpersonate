@@ -58,6 +58,20 @@ namespace Loxifi.CurlImpersonate.Tests
         }
 
         [Fact]
+        public async Task CompressedResponse_IsDecodedAndTheBrowsersAcceptEncodingIsSentOnce()
+        {
+            const string page = "<html><title>Barn owl</title><body>A pale owl that hunts at night.</body></html>";
+            using LoopbackServer server = new(gzipBody: page);
+            using CurlClient client = new(BrowserProfile.Chrome136);
+
+            string text = await client.GetStringAsync(server.Url);
+            WebHeaderCollection headers = await server.NextRequest;
+
+            Assert.Equal(page, text);
+            Assert.Equal("gzip, deflate, br, zstd", headers["Accept-Encoding"]);
+        }
+
+        [Fact]
         public async Task ChromeProfile_ProducesChromeFingerprint()
         {
             using CurlClient client = new(BrowserProfile.Chrome146);
@@ -83,8 +97,12 @@ namespace Loxifi.CurlImpersonate.Tests
         {
             private readonly HttpListener _listener = new();
 
-            public LoopbackServer()
+            private readonly string? _gzipBody;
+
+            /// <param name="gzipBody">A body to answer with, gzip-compressed, as most web servers send pages; none if null.</param>
+            public LoopbackServer(string? gzipBody = null)
             {
+                _gzipBody = gzipBody;
                 int port = FreePort();
                 Url = $"http://127.0.0.1:{port}/";
                 _listener.Prefixes.Add(Url);
@@ -111,6 +129,21 @@ namespace Loxifi.CurlImpersonate.Tests
                 WebHeaderCollection headers = new();
                 headers.Add(context.Request.Headers);
                 context.Response.StatusCode = 200;
+
+                if (_gzipBody != null)
+                {
+                    using MemoryStream compressed = new();
+                    using (System.IO.Compression.GZipStream gzip = new(compressed, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true))
+                    {
+                        gzip.Write(System.Text.Encoding.UTF8.GetBytes(_gzipBody));
+                    }
+
+                    context.Response.ContentType = "text/html; charset=utf-8";
+                    context.Response.AddHeader("Content-Encoding", "gzip");
+                    context.Response.ContentLength64 = compressed.Length;
+                    context.Response.OutputStream.Write(compressed.ToArray());
+                }
+
                 context.Response.Close();
                 return headers;
             }

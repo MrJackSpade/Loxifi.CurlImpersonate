@@ -64,6 +64,12 @@ namespace Loxifi.CurlImpersonate.Native
             // default headers in one call. Headers added below override defaults of the same name.
             curl.Impersonate(request.ImpersonateTarget, defaultHeaders: true);
 
+            // The browser's Accept-Encoding header asks for gzip, br and zstd, but curl decodes a response only
+            // when its own accept-encoding option is set: without it, a compressed page came back as its raw
+            // compressed bytes. "" decodes every encoding curl supports; the browser's header is still the one
+            // sent, so the fingerprint is unchanged.
+            curl.SetAcceptEncoding("");
+
             // Basic request setup
             curl.SetUrl(request.Url);
             curl.SetMethod(request.Method);
